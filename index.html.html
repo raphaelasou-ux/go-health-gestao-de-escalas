@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Go Health — Protótipo</title>
+<style>
+  :root{--bg:#f5f7fb;--card:#fff;--primary:#0b6efd;--muted:#6b7280;--success:#16a34a}
+  body{font-family:Inter,Arial,Helvetica,sans-serif;background:var(--bg);margin:0;color:#111}
+  .app{max-width:900px;margin:28px auto;padding:18px}
+  .card{background:var(--card);border-radius:12px;box-shadow:0 6px 18px rgba(15,23,42,0.06);padding:18px;margin-bottom:18px}
+  .row{display:flex;gap:12px;align-items:center}
+  .col{flex:1}
+  h1{font-size:20px;margin:0 0 8px}
+  small{color:var(--muted)}
+  .login-wrap{max-width:420px;margin:40px auto}
+  input,select,textarea{width:100%;padding:10px;border-radius:8px;border:1px solid #e6e9ee;margin-top:8px;box-sizing:border-box}
+  button{padding:10px 14px;border-radius:8px;border:0;background:var(--primary);color:#fff;cursor:pointer}
+  .muted-btn{background:transparent;color:var(--primary);border:1px solid var(--primary)}
+  .tabs{display:flex;gap:8px;margin-top:12px}
+  .tab{padding:8px 12px;border-radius:8px;background:#f1f5f9;cursor:pointer}
+  .shift{border-left:4px solid #e6e9ee;padding:12px;margin:10px 0;border-radius:8px;background:#fbfcff}
+  .shift .meta{display:flex;justify-content:space-between;align-items:center}
+  .status{padding:6px 10px;border-radius:999px;background:#eef2ff;color:var(--primary);font-weight:600}
+  .calendar{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+  .day{width:46px;height:46px;border-radius:8px;display:flex;align-items:center;justify-content:center;background:#fff;border:1px solid #f0f3f8;cursor:pointer}
+  .day.active{background:var(--primary);color:#fff}
+  .modal-back{position:fixed;inset:0;background:rgba(2,6,23,0.45);display:flex;align-items:center;justify-content:center}
+  .modal{width:420px;background:var(--card);padding:18px;border-radius:12px}
+  .bell{position:relative;cursor:pointer}
+  .badge{position:absolute;top:-6px;right:-6px;background:#ef4444;color:#fff;padding:4px 6px;border-radius:999px;font-size:12px}
+  .notif{padding:10px;border-radius:8px;margin-bottom:8px;background:#fff;border:1px solid #f0f3f8}
+  .success{background:linear-gradient(90deg, rgba(22,163,74,0.12), rgba(22,163,74,0.06));border-left:4px solid var(--success);padding:12px;border-radius:8px}
+  .linklike{background:transparent;border:0;color:var(--primary);cursor:pointer;padding:0}
+  footer{font-size:13px;color:var(--muted);text-align:center;margin-top:18px}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <!-- Header -->
+  <div class="card row" style="justify-content:space-between;align-items:center">
+    <div>
+      <h1>Go Health — Prototipo</h1>
+      <small>Gerenciamento de escalas médicas — simulação</small>
+    </div>
+    <div class="row">
+      <div style="margin-right:12px;text-align:right">
+        <div id="userGreet"><small>Não autenticado</small></div>
+      </div>
+      <div class="bell" id="bellBtn" title="Notificações">
+        🔔
+        <div class="badge" id="notifBadge" style="display:none">0</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main area -->
+  <div id="mainArea">
+    <!-- Login card -->
+    <div class="card login-wrap" id="loginCard">
+      <h1>Login</h1>
+      <small>Insira seu e-mail e senha</small>
+      <div style="margin-top:12px">
+        <label>E-mail</label>
+        <input id="email" placeholder="seu@exemplo.com" />
+        <label>Senha</label>
+        <input id="password" type="password" placeholder="••••••••" />
+        <div style="display:flex;gap:8px;margin-top:12px">
+          <button id="loginBtn">Entrar</button>
+          <button class="muted-btn" id="createBtn">Criar conta</button>
+        </div>
+        <div style="margin-top:8px">
+          <button class="linklike" id="forgotBtn">Esqueceu sua senha?</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Dashboard -->
+    <div id="dashboard" style="display:none">
+      <div class="card">
+        <div class="row" style="justify-content:space-between">
+          <div>
+            <h1>Minha Escala</h1>
+            <small id="todayLabel">Hoje</small>
+          </div>
+          <div>
+            <button class="muted-btn" id="logoutBtn">Sair</button>
+          </div>
+        </div>
+
+        <div id="todayShift" style="margin-top:12px"></div>
+      </div>
+
+      <div class="card">
+        <h1>Próximas Escalas</h1>
+        <small>Selecione uma data</small>
+        <div class="calendar" id="calendar"></div>
+        <div id="upcomingList"></div>
+      </div>
+
+      <div class="card">
+        <h1>Histórico de Escalas</h1>
+        <small>Escalas passadas</small>
+        <div id="historyList"></div>
+      </div>
+    </div>
+  </div>
+
+  <footer>Protótipo interativo — sem persistência real. Use para demonstrar fluxo.</footer>
+</div>
+
+<!-- Modal templates -->
+<div id="modalRoot"></div>
+
+<script>
+/* Simulated data and behaviors */
+const state = {
+  user: null,
+  shifts: [
+    // sample shifts (date in YYYY-MM-DD)
+    {id:1,date: '2025-09-29',start:'19:00',end:'07:00',sector:'UTI',status:'Confirmado'},
+    {id:2,date: '2025-09-30',start:'19:00',end:'07:00',sector:'UTI',status:'Indefinido'},
+    {id:3,date: '2025-10-03',start:'19:00',end:'07:00',sector:'Clínica',status:'Confirmado'},
+    {id:4,date: '2025-10-06',start:'19:00',end:'07:00',sector:'Clínica',status:'Confirmado'},
+    {id:5,date: '2025-10-09',start:'07:00',end:'19:00',sector:'Pronto Socorro',status:'Confirmado'},
+  ],
+  notifications: []
+};
+
+function $(id){return document.getElementById(id)}
+function renderLogin(){ $('loginCard').style.display='block'; $('dashboard').style.display='none'; $('userGreet').innerHTML='<small>Não autenticado</small>' }
+function renderDashboard(){
+  $('loginCard').style.display='none'; $('dashboard').style.display='block';
+  $('userGreet').innerHTML = '<strong>' + (state.user.name||state.user.email) + '</strong><br><small>Dr(a)</small>';
+  renderTodayShift(); renderCalendar(); renderUpcoming(); renderHistory(); renderNotifBadge();
+}
+
+function renderTodayShift(){
+  const today = new Date().toISOString().slice(0,10);
+  const shift = state.shifts.find(s=>s.date===today) || state.shifts[0];
+  const container = $('todayShift');
+  container.innerHTML = '';
+  if(!shift) { container.innerHTML='<div class="shift">Sem escalas para hoje.</div>'; return; }
+  const el = document.createElement('div'); el.className='shift';
+  el.innerHTML = `<div class="meta"><div><strong>${formatDate(shift.date)}</strong> — ${shift.start} – ${shift.end}</div><div class="status">${shift.status}</div></div>
+  <div style="margin-top:8px"><small>Setor: ${shift.sector}</small></div>
+  <div style="margin-top:10px;text-align:right"><button class="muted-btn" onclick="openSwap(${shift.id})">Solicitar Troca de Escala</button></div>`;
+  container.appendChild(el);
+  $('todayLabel').innerText = 'Hoje — ' + formatDate(shift.date);
+}
+
+function renderCalendar(){
+  const cal = $('calendar'); cal.innerHTML='';
+  // show a 21-day window around today for demo
+  const today = new Date('2025-09-29'); // fixed to current prototype date for consistency
+  for(let i=0;i<21;i++){
+    const d = new Date(today); d.setDate(today.getDate()+i);
+    const ds = d.toISOString().slice(0,10);
+    const dayEl = document.createElement('div'); dayEl.className='day';
+    dayEl.title = ds;
+    dayEl.innerHTML = `<div style="text-align:center"><div style="font-size:12px">${d.getDate()}</div><div style="font-size:11px;color:var(--muted)">${d.toLocaleString('pt-BR',{weekday:'short'})}</div></div>`;
+    if(state.shifts.some(s=>s.date===ds)) dayEl.style.boxShadow='inset 0 0 0 2px rgba(11,110,253,0.08)';
+    dayEl.onclick = ()=>{ selectDate(ds) };
+    cal.appendChild(dayEl);
+  }
+}
+
+function selectDate(dateStr){
+  // highlight active
+  Array.from(document.querySelectorAll('.day')).forEach(el=>{
+    el.classList.remove('active');
+    if(el.title===dateStr) el.classList.add('active');
+  });
+  const list = state.shifts.filter(s=>s.date===dateStr);
+  const out = $('upcomingList'); out.innerHTML = '';
+  if(list.length===0){ out.innerHTML = '<div class="notif">Nenhuma escala programada nesta data.</div>'; return; }
+  list.forEach(s=>{
+    const el = document.createElement('div'); el.className='shift';
+    el.innerHTML = `<div class="meta"><div><strong>${formatDate(s.date)}</strong> — ${s.start} – ${s.end}</div><div class="status">${s.status}</div></div>
+      <div style="margin-top:8px"><small>Setor: ${s.sector}</small></div>
+      <div style="margin-top:10px;text-align:right"><button onclick="openSwap(${s.id})">Solicitar Troca de Escala</button></div>`;
+    out.appendChild(el);
+  });
+}
+
+function renderUpcoming(){
+  // default: show next 3
+  const upcoming = state.shifts.filter(s=>new Date(s.date) >= new Date('2025-09-29')).sort((a,b)=>a.date.localeCompare(b.date));
+  const out = $('upcomingList'); if(out.innerHTML.trim()==='') {
+    out.innerHTML = '<div style="margin-top:12px"><small>Próximas escalas rápidas:</small></div>';
+    upcoming.slice(0,3).forEach(s=>{
+      const el = document.createElement('div'); el.className='shift';
+      el.innerHTML = `<div class="meta"><div><strong>${formatDate(s.date)}</strong> — ${s.start} – ${s.end}</div><div class="status">${s.status}</div></div>
+      <div style="margin-top:8px"><small>Setor: ${s.sector}</small></div>
+      <div style="margin-top:10px;text-align:right"><button onclick="openSwap(${s.id})">Solicitar Troca de Escala</button></div>`;
+      out.appendChild(el);
+    });
+  }
+}
+
+function renderHistory(){
+  const past = state.shifts.filter(s=>new Date(s.date) < new Date('2025-09-29')).sort((a,b)=>b.date.localeCompare(a.date));
+  const out = $('historyList'); out.innerHTML='';
+  if(past.length===0) out.innerHTML='<div class="notif">Sem histórico de escalas.</div>';
+  past.forEach(s=>{
+    const el = document.createElement('div'); el.className='shift';
+    el.innerHTML = `<div class="meta"><div><strong>${formatDate(s.date)}</strong> — ${s.start} – ${s.end}</div><div class="status">${s.status}</div></div>
+    <div style="margin-top:8px"><small>Setor: ${s.sector}</small></div>`;
+    out.appendChild(el);
+  });
+}
+
+function formatDate(iso){ const d=new Date(iso); return d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric'}) }
+
+function openSwap(shiftId){
+  const shift = state.shifts.find(s=>s.id===shiftId);
+  const modal = document.createElement('div'); modal.className='modal-back';
+  modal.innerHTML = `<div class="modal">
+    <h3>Solicitar Troca de Escala</h3>
+    <small>Escala selecionada: <strong>${formatDate(shift.date)} — ${shift.start}–${shift.end} (${shift.sector})</strong></small>
+    <div style="margin-top:12px">
+      <label>Trocar este dia (pelo dia):</label>
+      <select id="swap_from"><option value="${shift.date}">${formatDate(shift.date)}</option></select>
+      <label style="margin-top:8px">Pelo dia:</label>
+      <select id="swap_to">${state.shifts.map(s=>`<option value="${s.date}">${formatDate(s.date)} — ${s.start}–${s.end}</option>`).join('')}</select>
+      <label style="margin-top:8px">Motivo da troca (máx 30 chars)</label>
+      <textarea id="swap_reason" maxlength="120" placeholder="Ex.: Preciso levar meu filho ao colégio no dia X." rows="3"></textarea>
+      <div style="margin-top:12px;text-align:right"><button id="sendSwap">Solicitar Troca de Escala</button> <button class="muted-btn" id="closeSwap">Cancelar</button></div>
+    </div>
+  </div>`;
+  modal.onclick = (e)=>{ if(e.target===modal) document.body.removeChild(modal) }
+  document.getElementById('modalRoot').appendChild(modal);
+  $('closeSwap').onclick = ()=>document.getElementById('modalRoot').removeChild(modal);
+  $('sendSwap').onclick = ()=>{
+    const from = $('swap_from').value; const to=$('swap_to').value; const reason=$('swap_reason').value.trim().slice(0,200);
+    if(!reason){ alert('Informe o motivo da troca.'); return; }
+    // add notification and show success
+    state.notifications.push({id:Date.now(),title:`Solicitação de troca: ${formatDate(from)} → ${formatDate(to)}`,body:reason,when:new Date().toISOString().slice(0,10)});
+    document.getElementById('modalRoot').removeChild(modal);
+    showSuccess('Troca realizada com sucesso!');
+    renderNotifBadge();
+  }
+}
+
+function showSuccess(text){
+  const modal = document.createElement('div'); modal.className='modal-back';
+  modal.innerHTML = `<div class="modal success"><h3>${text}</h3><div style="margin-top:8px;text-align:right"><button id="okSuccess">Ok</button></div></div>`;
+  modal.onclick = (e)=>{ if(e.target===modal) document.body.removeChild(modal) }
+  document.getElementById('modalRoot').appendChild(modal);
+  $('okSuccess').onclick = ()=>document.getElementById('modalRoot').removeChild(modal);
+}
+
+function renderNotifBadge(){
+  const b = $('notifBadge');
+  if(state.notifications.length>0){ b.style.display='block'; b.innerText = state.notifications.length; } else b.style.display='none';
+}
+
+$('bellBtn').onclick = ()=>{ openNotifications() };
+
+function openNotifications(){
+  const modal = document.createElement('div'); modal.className='modal-back';
+  modal.innerHTML = `<div class="modal"><h3>Últimas Notificações</h3><div id="notifList" style="margin-top:10px"></div><div style="margin-top:12px;text-align:right"><button id="closeNotifs" class="muted-btn">Fechar</button></div></div>`;
+  modal.onclick = (e)=>{ if(e.target===modal) document.body.removeChild(modal) }
+  document.getElementById('modalRoot').appendChild(modal);
+  $('closeNotifs').onclick = ()=>document.getElementById('modalRoot').removeChild(modal);
+  const list = $('notifList');
+  list.innerHTML = '';
+  if(state.notifications.length===0) list.innerHTML = '<div class="notif">Sem notificações</div>';
+  state.notifications.slice().reverse().forEach(n=>{
+    const el = document.createElement('div'); el.className='notif';
+    el.innerHTML = `<strong>${n.title}</strong><div style="margin-top:6px"><small>${n.when}</small></div><div style="margin-top:8px">${n.body}</div>`;
+    list.appendChild(el);
+  });
+}
+
+$('loginBtn').onclick = ()=>{
+  const email = $('email').value.trim(); const pw = $('password').value;
+  if(!email || !pw){ alert('Informe e-mail e senha (teste: qualquer valor)'); return; }
+  state.user = {email,name:email.split('@')[0]};
+  renderDashboard();
+}
+
+$('createBtn').onclick = ()=>{
+  const modal = document.createElement('div'); modal.className='modal-back';
+  modal.innerHTML = `<div class="modal"><h3>Criar Conta</h3><small>Simulação de criação de conta</small>
+    <label style="margin-top:8px">E-mail</label><input id="new_email" placeholder="seu@exemplo.com" />
+    <label style="margin-top:8px">Senha</label><input id="new_pw" type="password" />
+    <div style="margin-top:12px;text-align:right"><button id="createDo">Criar Conta</button> <button class="muted-btn" id="closeCreate">Cancelar</button></div>
+  </div>`;
+  document.getElementById('modalRoot').appendChild(modal);
+  modal.onclick = (e)=>{ if(e.target===modal) document.body.removeChild(modal) }
+  $('closeCreate').onclick = ()=>document.getElementById('modalRoot').removeChild(modal);
+  $('createDo').onclick = ()=>{
+    const em=$('new_email').value.trim(); const pw=$('new_pw').value;
+    if(!em||!pw){ alert('Preencha e-mail e senha'); return; }
+    state.user = {email:em,name:em.split('@')[0]};
+    document.getElementById('modalRoot').removeChild(modal);
+    renderDashboard();
+  }
+}
+
+$('forgotBtn').onclick = ()=>{
+  const modal = document.createElement('div'); modal.className='modal-back';
+  modal.innerHTML = `<div class="modal"><h3>Recuperar Senha</h3><small>Simulação: envie link para e-mail informado</small>
+    <label style="margin-top:8px">E-mail</label><input id="forgot_email" placeholder="seu@exemplo.com" />
+    <div style="margin-top:12px;text-align:right"><button id="sendForgot">Enviar</button> <button class="muted-btn" id="closeForgot">Cancelar</button></div>
+  </div>`;
+  document.getElementById('modalRoot').appendChild(modal);
+  modal.onclick = (e)=>{ if(e.target===modal) document.body.removeChild(modal) }
+  $('closeForgot').onclick = ()=>document.getElementById('modalRoot').removeChild(modal);
+  $('sendForgot').onclick = ()=>{
+    const em=$('forgot_email').value.trim(); if(!em){ alert('Informe e-mail'); return; }
+    alert('Enviamos um link de recuperação (simulado) para: ' + em);
+    document.getElementById('modalRoot').removeChild(modal);
+  }
+}
+
+$('logoutBtn').onclick = ()=>{ state.user=null; renderLogin(); }
+
+// initial render
+renderLogin();
+</script>
+</body>
+</html>
